@@ -32,7 +32,7 @@ class StoryPolicy
      */
     public function view(User $user, Story $story)
     {
-        return true;
+        return $this->customerCanReach($user, $story);
     }
 
     /**
@@ -55,7 +55,7 @@ class StoryPolicy
      */
     public function update(User $user, Story $story)
     {
-        return true;
+        return $this->customerCanReach($user, $story);
     }
 
     /**
@@ -92,5 +92,33 @@ class StoryPolicy
     public function forceDelete(User $user, Story $story)
     {
         return $user->hasRole(UserRole::Admin) || $user->hasRole(UserRole::Developer);
+    }
+
+    /**
+     * Isolamento fra clienti (oc:9187, R11).
+     *
+     * Un utente cliente raggiunge solo le Story create da un utente del suo stesso cliente,
+     * anche aprendole per indirizzo diretto: il filtro delle liste nasconde, il permesso nega.
+     * Per ogni altro ruolo il comportamento resta invariato.
+     */
+    private function customerCanReach(User $user, Story $story): bool
+    {
+        if (! $user->hasRole(UserRole::Customer)) {
+            return true;
+        }
+
+        // Rete di sicurezza per i dati esistenti (oc:9187): al 17/12/2026 ci sono 58 utenti
+        // con ruolo cliente, di cui 27 non collegati ad alcun cliente — il backfill della
+        // migration associa i soli referenti principali. Senza questa riga quei 27
+        // perderebbero l'accesso ai propri stessi ticket al primo deploy.
+        // La regola voluta è «un utente cliente ha sempre un cliente»: quando i 27 saranno
+        // collegati e una validazione la imporrà, questo ramo diventa codice morto e si toglie.
+        if ($story->creator_id === $user->id) {
+            return true;
+        }
+
+        $customer = $user->customer;
+
+        return $customer !== null && in_array($story->creator_id, $customer->memberIds(), true);
     }
 }

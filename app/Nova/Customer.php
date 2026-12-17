@@ -226,6 +226,10 @@ class Customer extends Resource
                             }
                         })
                         ->help(__('User with Customer role associated to this customer.')),
+
+                    // Utenti che appartengono a questo cliente (oc:9187, R1): tutti vedono i
+                    // ticket del cliente, non solo il referente principale qui sopra.
+                    HasMany::make(__('Members'), 'members', User::class),
                     Date::make(__('Contract Expiration Date'), 'contract_expiration_date')
                         ->sortable()
                         ->nullable()

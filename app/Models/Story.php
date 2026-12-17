@@ -126,6 +126,8 @@ class Story extends Model implements HasMedia
 
     protected static function booted()
     {
+        static::bootCustomerIsolation();
+
         $customerRole = UserRole::Customer;
         $releasedStatus = StoryStatus::Released->value;
         //update epic status whenever a story is created or updated
@@ -307,6 +309,50 @@ class Story extends Model implements HasMedia
             ->orderByRaw("CASE WHEN tags.name ~ '^[0-9]{2}Q[1-4]$' THEN 0 ELSE 1 END");
     }
 
+    /**
+     * Story visibili a un utente cliente (oc:9187, R2).
+     *
+     * Sono quelle create da un qualsiasi utente del suo cliente. Un utente cliente senza
+     * cliente di appartenenza non vede nulla: il filtro non deve mai sparire, altrimenti
+     * degraderebbe in «vede tutto».
+     */
+    /**
+     * Isolamento fra clienti su ogni query (oc:9187, R2 e R11).
+     *
+     * Le Resource Nova derivate da Story sono nove e `viewAny` è `true` per tutti: filtrare
+     * un elenco per volta lascia aperte le altre a chi ne scrive l'indirizzo. Il filtro sta
+     * quindi sul model, dove nessuna query lo aggira. Si applica solo a un utente cliente
+     * autenticato: i job in coda girano senza sessione e devono continuare a vedere tutto.
+     */
+    protected static function bootCustomerIsolation(): void
+    {
+        static::addGlobalScope('customerIsolation', function ($query) {
+            $user = auth()->user();
+
+            if ($user instanceof User && $user->hasRole(UserRole::Customer)) {
+                $query->visibleToCustomerUser($user);
+            }
+        });
+    }
+
+    public function scopeVisibleToCustomerUser($query, User $user)
+    {
+        $customer = $user->customer;
+        $creatorIds = $customer ? $customer->memberIds() : [];
+
+        // Rete di sicurezza per i dati esistenti (oc:9187): al 17/12/2026 ci sono 58 utenti
+        // con ruolo cliente, di cui 27 non collegati ad alcun cliente — il backfill della
+        // migration associa i soli referenti principali. Senza questa riga quei 27
+        // perderebbero l'accesso ai propri stessi ticket al primo deploy.
+        // La regola voluta è «un utente cliente ha sempre un cliente»: quando i 27 saranno
+        // collegati e una validazione la imporrà, questo ramo diventa codice morto e si toglie.
+        if (! in_array($user->id, $creatorIds, true)) {
+            $creatorIds[] = $user->id;
+        }
+
+        return $query->whereIn('creator_id', $creatorIds);
+    }
+
     public function participants()
     {
         return $this->belongsToMany(User::class, 'story_participants');
@@ -318,10 +364,53 @@ class Story extends Model implements HasMedia
     }
 
 
+    /**
+     * Destinatari di una notifica del ticket (oc:9187, R6).
+     *
+     * Agli id di partenza si aggiungono gli altri utenti del cliente che ha aperto il
+     * ticket: con più persone per cliente, avvisare il solo creatore lascia fuori i
+     * colleghi che quel ticket lo seguono. Per un creatore senza cliente — un dev, un
+     * utente non ancora associato — l'elenco resta quello di partenza.
+     *
+     * @param  array<int>  $baseIds
+     * @return array<int>
+     */
+    public function notificationRecipientIds(array $baseIds = [], ?int $excludeUserId = null): array
+    {
+        $ids = $baseIds;
+
+        $creator = $this->creator_id ? User::find($this->creator_id) : null;
+        $customer = $creator?->customer;
+
+        if ($customer) {
+            $ids = array_merge($ids, $customer->memberIds());
+        }
+
+        if ($excludeUserId !== null) {
+            $ids = array_diff($ids, [$excludeUserId]);
+        }
+
+        return array_values(array_unique(array_filter($ids)));
+    }
+
     public function sendStatusUpdatedEmail(Story $story, $userId, array $context = [])
     {
-        $user = User::find($userId);
-        SendStatusUpdateMailJob::dispatch($story, $user, $context);
+        $recipient = User::find($userId);
+
+        // L'allargamento agli utenti del cliente vale solo quando il destinatario è il
+        // cliente stesso (R6). Cinque delle sette chiamate indirizzano a un dev o a un
+        // tester: lì il passaggio di stato è comunicazione interna, e mandarla al cliente
+        // gli mostrerebbe il lavoro di Webmapp invece del suo ticket.
+        $recipientIds = $recipient && $recipient->hasRole(UserRole::Customer)
+            ? $story->notificationRecipientIds([$userId])
+            : [$userId];
+
+        foreach ($recipientIds as $recipientId) {
+            $user = User::find($recipientId);
+            if ($user) {
+                SendStatusUpdateMailJob::dispatch($story, $user, $context);
+            }
+        }
     }
     public function projects()
     {
@@ -492,8 +581,9 @@ class Story extends Model implements HasMedia
             $recipients[] = $this->tester_id;
         }
 
-        // Remove sender from recipients and check duplicates
-        $recipients = array_unique(array_diff($recipients, [$sender->id]));
+        // Remove sender from recipients and check duplicates, e allarga agli altri utenti
+        // del cliente che ha aperto il ticket (oc:9187, R6).
+        $recipients = $this->notificationRecipientIds($recipients, $sender->id);
 
         // Send email to all unique recipients
         foreach ($recipients as $recipientId) {
@@ -504,6 +594,75 @@ class Story extends Model implements HasMedia
                 } catch (\Exception $e) {
                     Log::error($e->getMessage());
                 }
+            }
+        }
+    }
+
+    /**
+     * Destinatari di una risposta arrivata via email.
+     *
+     * Parte da chi quel ticket lo lavora — assegnatario, tester, partecipanti, creatore —
+     * e si allarga agli utenti del cliente. Senza la base, una risposta del cliente non
+     * raggiungerebbe nessuno in Webmapp.
+     *
+     * @return array<int>
+     */
+    public function inboundResponseRecipientIds(?int $excludeUserId = null): array
+    {
+        $base = $this->participants()->pluck('users.id')->all();
+
+        foreach ([$this->creator_id, $this->user_id, $this->tester_id] as $id) {
+            if ($id && ! in_array($id, $base, true)) {
+                $base[] = $id;
+            }
+        }
+
+        return $this->notificationRecipientIds($base, $excludeUserId);
+    }
+
+    /**
+     * Risposta arrivata via email, da un mittente che può non essere un utente (oc:9187, R7).
+     *
+     * A differenza di addResponse() non legge l'utente autenticato: il job della posta gira
+     * in coda, senza sessione. Il testo va in testa a `customer_request`, come le altre
+     * risposte, e la notifica raggiunge gli utenti del cliente.
+     */
+    public function addInboundResponse(string $senderEmail, string $response, bool $persist = true): void
+    {
+        $divider = "<div style='height: 2px; background-color: #e2e8f0; margin: 20px 0;'></div>";
+        $style = "style='background-color: #fff7e6; border-left: 4px solid #ffa940; padding: 10px 20px;'";
+
+        $formatted = $senderEmail . ' ha risposto via email il: ' . now()->format('d-m-Y H:i')
+            . "\n <div $style> <p>" . $response . ' </p> </div>' . $divider;
+        $this->customer_request = $formatted . $this->customer_request;
+
+        if ($persist) {
+            $this->save();
+        }
+
+        $sender = User::where('email', $senderEmail)->first();
+
+        // Una risposta del cliente riporta il ticket in lavorazione, come già fa una risposta
+        // scritta dall'interfaccia: senza questo, una segnalazione «non è risolto» resterebbe
+        // in uno stato chiuso e nessuno la lavorerebbe.
+        if (in_array($this->status instanceof StoryStatus ? $this->status->value : $this->status,
+            [StoryStatus::Released->value, StoryStatus::Done->value, StoryStatus::Rejected->value], true)) {
+            $this->status = StoryStatus::Todo;
+            $this->saveQuietly();
+        }
+
+        foreach ($this->inboundResponseRecipientIds($sender?->id) as $recipientId) {
+            $recipient = User::find($recipientId);
+            if (! $recipient) {
+                continue;
+            }
+
+            try {
+                Mail::to($recipient->email)->send(
+                    new \App\Mail\StoryResponse($this, $recipient, $sender ?? $recipient, $response)
+                );
+            } catch (\Exception $e) {
+                Log::error('Notifica di risposta via email non inviata a ' . $recipient->email . ': ' . $e->getMessage());
             }
         }
     }

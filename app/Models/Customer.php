@@ -9,6 +9,7 @@ use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Support\Facades\Log;
 use Spatie\MediaLibrary\HasMedia;
 use Spatie\MediaLibrary\InteractsWithMedia;
@@ -119,6 +120,24 @@ class Customer extends Model implements HasMedia
         return $this->belongsTo(User::class, 'associated_user_id');
     }
 
+    /**
+     * Utenti che appartengono a questo cliente (oc:9187, R1).
+     */
+    public function members(): HasMany
+    {
+        return $this->hasMany(User::class);
+    }
+
+    /**
+     * Id degli utenti che appartengono a questo cliente.
+     *
+     * @return array<int, int>
+     */
+    public function memberIds(): array
+    {
+        return $this->members()->pluck('id')->all();
+    }
+
     public function projects()
     {
         return $this->hasMany(Project::class);
@@ -137,11 +156,20 @@ class Customer extends Model implements HasMedia
     /**
      * Open tickets (non-completed) created by the associated user (user with Customer role) of this customer.
      */
-    public function openTickets(): HasMany
+    public function openTickets(): HasManyThrough
     {
-        return $this->hasMany(Story::class, 'creator_id', 'associated_user_id')
-            ->whereNotIn('status', [StoryStatus::Done->value])
-            ->orderByDesc('updated_at');
+        // I ticket del cliente sono quelli aperti da un qualsiasi suo utente, non dal solo
+        // referente principale (oc:9187, R3): la relazione passa dagli utenti del cliente.
+        return $this->hasManyThrough(
+            Story::class,
+            User::class,
+            'customer_id', // users.customer_id
+            'creator_id',  // stories.creator_id
+            'id',          // customers.id
+            'id'           // users.id
+        )
+            ->whereNotIn('stories.status', [StoryStatus::Done->value])
+            ->orderByDesc('stories.updated_at');
     }
 
     /**
