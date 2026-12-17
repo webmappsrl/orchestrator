@@ -24,8 +24,17 @@ class ArchivedStoryShowedByCustomer extends Story
     public static function indexQuery(NovaRequest $request, $query)
     {
         $whereIn = [StoryStatus::Done->value,  StoryStatus::Rejected->value];
+
+        // Un utente cliente vede gli archiviati di tutto il suo cliente (oc:9187, R2);
+        // per ogni altro ruolo resta il comportamento precedente, cioè i propri.
+        if ($request->user()->hasRole(UserRole::Customer)) {
+            return $query
+                ->visibleToCustomerUser($request->user())
+                ->whereIn('status', $whereIn);
+        }
+
         return $query
-            ->where('creator_id', Auth()->user()->id)
+            ->where('creator_id', $request->user()->id)
             ->whereIn('status', $whereIn);
     }
 

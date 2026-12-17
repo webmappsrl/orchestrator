@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\User;
+use App\Support\InboundEmailThread;
 use App\Models\Story;
 use App\Enums\UserRole;
 use App\Enums\StoryStatus;
@@ -15,10 +16,12 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use App\Mail\OrchestratorUserNotFound;
 use Illuminate\Support\Facades\Storage;
+use App\Jobs\Concerns\HandlesInboundEmailMedia;
 use Illuminate\Contracts\Queue\ShouldQueue;
 
 class ProcessInboundEmails implements ShouldQueue
 {
+    use HandlesInboundEmailMedia;
     use Queueable;
 
     public function handle()
@@ -59,13 +62,6 @@ class ProcessInboundEmails implements ShouldQueue
         }
     }
 
-    private function handleAttachments($attachments, $story, $logger)
-    {
-        foreach ($attachments as $attachment) {
-            $this->associateAttachment($attachment, $story, $logger);
-        }
-    }
-
     private function createOrchestratorStoryFromMail($message, $logger)
     {
         try {
@@ -74,47 +70,36 @@ class ProcessInboundEmails implements ShouldQueue
             $forwardableAttachments = $this->getForwardableAttachments($message);
             $body = $this->getEmailBodyAsHtml($message, $forwardableAttachments);
 
+            // Una risposta a un ticket esistente non ne apre un altro (oc:9187, R7): vale
+            // anche quando il mittente non è un utente di Orchestrator, perché chi risponde
+            // può essere in copia senza avere un account.
+            $existingStory = InboundEmailThread::findStory(
+                InboundEmailThread::referencedMessageIds(
+                    $this->headerValue($message, 'in_reply_to'),
+                    $this->headerValue($message, 'references')
+                )
+            );
+
+            if ($existingStory) {
+                $existingStory->addInboundResponse($userEmail, InboundEmailThread::stripQuotedText($body));
+                $logger->info('Risposta di ' . $userEmail . ' agganciata alla story ID ' . $existingStory->id . '.');
+
+                return $existingStory;
+            }
+
             $user = User::where('email', $userEmail)->first();
 
             if (!$user) {
+                // Thread nuovo da mittente sconosciuto: comportamento invariato (R10).
                 $this->handleUnregisteredUser($userEmail, $subject, $body, $forwardableAttachments, $logger);
                 $message->setFlag('Seen');
                 return null;
             }
 
-            return $this->createStory($user, $subject, $body, $logger);
+            return $this->createStory($user, $subject, $body, $logger, $this->headerValue($message, 'message_id'));
         } catch (\Exception $e) {
             $logger->error('Error creating story: ' . $e->getMessage());
         }
-    }
-
-    /**
-     * Return the email body as HTML, preserving formatting when possible.
-     * Falls back to plain text converted to HTML.
-     */
-    private function getEmailBodyAsHtml($message, array $forwardableAttachments = []): string
-    {
-        if (method_exists($message, 'hasHTMLBody') && $message->hasHTMLBody()) {
-            $html = (string) $message->getHTMLBody();
-            $html = trim($html);
-            if ($html !== '') {
-                return $this->embedInlineCidImagesAsDataUris($html, $forwardableAttachments);
-            }
-        }
-
-        $text = '';
-        if ($message->hasTextBody()) {
-            $text = (string) $message->getTextBody();
-        } else {
-            $bodies = $message->getBodies();
-            $text = is_array($bodies) ? implode("\n", $bodies) : (string) $bodies;
-        }
-
-        // Basic cleanup for common forwarded separators in plain text.
-        $text = preg_replace('/---.*?---/s', '', $text);
-        $text = trim($text);
-
-        return nl2br(e($text));
     }
 
     private function decodeSubject($subject)
@@ -138,7 +123,24 @@ class ProcessInboundEmails implements ShouldQueue
         }
     }
 
-    private function createStory($user, $subject, $body, $logger)
+    /**
+     * Valore di un header del messaggio, come stringa, o null se assente.
+     *
+     * Webklex restituisce un oggetto Attribute, non una stringa: il cast esplicito evita
+     * di passare un oggetto alle funzioni che si aspettano testo.
+     */
+    private function headerValue($message, string $header): ?string
+    {
+        try {
+            $value = trim((string) $message->get($header));
+        } catch (\Throwable $e) {
+            return null;
+        }
+
+        return $value !== '' ? $value : null;
+    }
+
+    private function createStory($user, $subject, $body, $logger, ?string $inboundMessageId = null)
     {
         $story = new Story();
         $story->name = $subject;
@@ -146,167 +148,30 @@ class ProcessInboundEmails implements ShouldQueue
         $story->type = StoryType::Helpdesk;
         $story->status = StoryStatus::New;
         $story->creator_id = $user->id;
+        // Identificativo del messaggio che ha aperto il ticket: è la chiave con cui le
+        // risposte successive lo ritrovano (oc:9187, R7).
+        $story->inbound_message_id = $inboundMessageId
+            ? trim($inboundMessageId, '<> ')
+            : null;
         $story->save();
         $logger->info('Story ID ' . $story->id . ' creata.');
-        Mail::to($user->email)->send(new CustomerStoryFromMail($story));
-        return $story;
-    }
 
-    /**
-     * Extract attachments into a serializable array for forwarding via Laravel Mail.
-     * Each item: ['name' => string, 'mime' => string|null, 'content' => string]
-     */
-    private function getForwardableAttachments($message): array
-    {
-        if (!$message->hasAttachments()) {
-            return [];
-        }
-
-        $attachments = [];
-        foreach ($message->getAttachments() as $attachment) {
-            try {
-                $content = $attachment->getContent();
-                if ($content === null || $content === '') {
-                    continue;
-                }
-                $attachments[] = [
-                    'id' => method_exists($attachment, 'getId') ? (string) $attachment->getId() : null,
-                    'name' => (string) $attachment->getName(),
-                    'mime' => method_exists($attachment, 'getMimeType') ? (string) $attachment->getMimeType() : null,
-                    'disposition' => method_exists($attachment, 'getDisposition') ? (string) $attachment->getDisposition() : null,
-                    'content' => $content,
-                ];
-            } catch (\Exception $e) {
-                // best-effort: skip attachment if we can't read it
-            }
-        }
-
-        return $attachments;
-    }
-
-    /**
-     * Many email clients embed inline images via `cid:` URLs. When we forward the email,
-     * those images would appear broken unless we inline them. For local debugging (Mailpit),
-     * converting `cid:` references into `data:` URIs is the most robust approach.
-     */
-    private function embedInlineCidImagesAsDataUris(string $html, array $attachments): string
-    {
-        if ($html === '' || stripos($html, 'cid:') === false || empty($attachments)) {
-            return $html;
-        }
-
-        $byCandidate = [];
-        $imageAttachments = [];
-        foreach ($attachments as $a) {
-            $id = isset($a['id']) ? trim((string) $a['id']) : '';
-            // Only inline images
-            $mime = isset($a['mime']) ? (string) $a['mime'] : '';
-            if ($mime === '' || stripos($mime, 'image/') !== 0) {
+        // La conferma di apertura va a tutti gli utenti del cliente (oc:9187, R6): chi ha
+        // scritto e i suoi colleghi, che del ticket devono sapere.
+        foreach ($story->notificationRecipientIds([$user->id]) as $recipientId) {
+            $recipient = User::find($recipientId);
+            if (! $recipient) {
                 continue;
             }
 
-            $imageAttachments[] = $a;
-
-            $candidates = [];
-            if ($id !== '') {
-                $candidates[] = $id;
-                $candidates[] = trim($id, "<> \t\r\n");
-                if (str_contains($id, '@')) {
-                    $candidates[] = explode('@', trim($id, "<> \t\r\n"))[0];
-                }
-            }
-            $name = isset($a['name']) ? trim((string) $a['name']) : '';
-            if ($name !== '') {
-                $candidates[] = $name;
-            }
-            foreach ($candidates as $c) {
-                $c = trim((string) $c);
-                if ($c === '') {
-                    continue;
-                }
-                $byCandidate[$c] = $a;
+            try {
+                Mail::to($recipient->email)->send(new CustomerStoryFromMail($story));
+            } catch (\Exception $e) {
+                $logger->error('Conferma apertura non inviata a ' . $recipient->email . ': ' . $e->getMessage());
             }
         }
 
-        if (empty($byCandidate) && empty($imageAttachments)) {
-            return $html;
-        }
-
-        return preg_replace_callback(
-            '/\bsrc\s*=\s*(["\'])\s*cid:([^"\'>\s]+)\s*\1/i',
-            function ($m) use ($byCandidate, $imageAttachments) {
-                $quote = $m[1];
-                $cid = trim((string) $m[2]);
-                $cid = trim($cid, "<> \t\r\n");
-
-                $a = $byCandidate[$cid] ?? null;
-
-                if (!$a) {
-                    // Try fuzzy match (cid may be a token of the real Content-ID)
-                    foreach ($byCandidate as $k => $candidateAttachment) {
-                        $kNorm = trim((string) $k);
-                        if ($kNorm !== '' && (str_contains($kNorm, $cid) || str_contains($cid, $kNorm))) {
-                            $a = $candidateAttachment;
-                            break;
-                        }
-                    }
-                }
-
-                // If still not found and there's exactly one inline image attachment, embed it as best effort
-                if (!$a && count($imageAttachments) === 1) {
-                    $a = $imageAttachments[0];
-                }
-
-                if (!$a) {
-                    return $m[0];
-                }
-
-                $mime = (string) ($a['mime'] ?? 'application/octet-stream');
-                $content = $a['content'] ?? '';
-                if ($content === '') {
-                    return $m[0];
-                }
-
-                $dataUri = 'data:' . $mime . ';base64,' . base64_encode($content);
-                return 'src=' . $quote . $dataUri . $quote;
-            },
-            $html
-        ) ?? $html;
+        return $story;
     }
 
-    private function associateAttachment($attachment, $story, $logger)
-    {
-        $attachmentName = $attachment->getName();
-        $mimeType = $attachment->getMimeType();
-
-        try {
-            Storage::put('public/' . $attachmentName, $attachment->getContent());
-            $temporaryPath = Storage::path('public/' . $attachmentName);
-            $logger->info("Percorso temporaneo: " . $temporaryPath);
-
-            if (Storage::exists('public/' . $attachmentName)) {
-                $logger->info("File temporaneo trovato: " . $temporaryPath);
-                $this->addMediaToStory($mimeType, $temporaryPath, $story, $logger);
-            } else {
-                $logger->error("File temporaneo non trovato: " . $temporaryPath);
-            }
-
-            Storage::delete('public/' . $attachmentName);
-        } catch (\Exception $e) {
-            $logger->error('Error associating attachment: ' . $e->getMessage());
-        }
-    }
-
-    private function addMediaToStory($mimeType, $temporaryPath, $story, $logger)
-    {
-        if (
-            in_array($mimeType, config('services.media-library.allowed_document_formats')) ||
-            in_array($mimeType, config('services.media-library.allowed_image_formats'))
-        ) {
-            $logger->info("File: " . $temporaryPath . " MIME type: $mimeType");
-            $story->addMedia($temporaryPath)->toMediaCollection('documents');
-        } else {
-            $logger->warning("Allegato non supportato con MIME type $mimeType");
-        }
-    }
 }

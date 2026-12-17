@@ -58,7 +58,7 @@ class StoryShowedByCustomer extends Story
 
         if ($request->user()->hasRole(UserRole::Customer)) {
             return $query
-                ->where('creator_id', $request->user()->id)
+                ->visibleToCustomerUser($request->user())
                 ->whereNotIn('status', $whereNotIn);
         }
     }

@@ -95,6 +95,16 @@ class User extends Resource
                 $url = url("/resources/customers/{$customer->id}");
                 return "<a href='{$url}' class='no-underline dim text-primary font-bold'>{$customer->name}</a>";
             })->asHtml(),
+            // Cliente di appartenenza (oc:9187, R1): diverso da «Associated Customer»,
+            // che mostra il cliente di cui questa persona è il referente principale.
+            \Laravel\Nova\Fields\BelongsTo::make(__('Customer'), 'customer', Customer::class)
+                ->nullable()
+                ->searchable()
+                ->canSee(function ($request) {
+                    return $request->user()->hasRole(UserRole::Admin)
+                        || $request->user()->hasRole(UserRole::Manager);
+                }),
+
             BelongsToMany::make('Apps', 'authorizedApps', \App\Nova\App::class),
             HasMany::make('Epics'),
             HasMany::make('Stories'),
