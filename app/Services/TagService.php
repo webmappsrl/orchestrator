@@ -50,7 +50,10 @@ class TagService
             return;
         }
 
-        $customer = $creator->associatedCustomer;
+        // Il cliente si ricava dall'appartenenza del creatore (oc:9187, R4): associatedCustomer
+        // risponde solo per il referente principale, e i ticket degli altri utenti del cliente
+        // nascerebbero senza tag.
+        $customer = $creator->customer ?? $creator->associatedCustomer;
         if (! $customer) {
             return;
         }

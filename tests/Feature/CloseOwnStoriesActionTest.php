@@ -110,10 +110,11 @@ class CloseOwnStoriesActionTest extends TestCase
     }
 
     /**
-     * Con un id solo Nova applica il detailQuery, che non filtra: la Story
-     * altrui arriva all'Action, ed è il controllo in handle() a saltarla.
-     * Dall'interfaccia il caso non si presenta: serve contro una richiesta
-     * costruita a mano.
+     * Con un id solo Nova applica il detailQuery, che non filtra. Da oc:9187 la Story
+     * altrui non arriva più all'Action: la ferma StoryPolicy::update(), che nega a un
+     * utente cliente le Story di un altro cliente. Resta vero ciò che il test deve
+     * dimostrare — la Story non si chiude — mentre il messaggio dell'Action non viene
+     * prodotto, perché l'Action non viene eseguita.
      */
     public function test_single_story_of_another_user_is_not_closed()
     {
@@ -123,10 +124,7 @@ class CloseOwnStoriesActionTest extends TestCase
         $response = $this->runAction([$foreign->id])->assertOk();
 
         $this->assertSame(StoryStatus::Progress->value, $foreign->fresh()->status);
-        $this->assertSame(
-            $this->closedMessage(0),
-            $response->json('message')
-        );
+        $this->assertNull($response->json('message'));
     }
 
     public function test_story_of_another_user_is_not_closed_through_the_stories_resource()

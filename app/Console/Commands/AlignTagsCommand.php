@@ -52,12 +52,21 @@ class AlignTagsCommand extends Command
     {
         $this->info('Allineamento User → Customer via email...');
 
+        // Il referente principale non si riscrive se il cliente ne ha già uno valido
+        // (oc:9187): con più utenti per cliente, l'ultimo elaborato se lo prendeva, e il
+        // referente cambiava a ogni esecuzione del comando.
         User::whereJsonContains('roles', 'customer')->each(function (User $user) {
             $customer = Customer::where('email', $user->email)->first();
-            if ($customer && $customer->associated_user_id !== $user->id) {
-                $customer->associated_user_id = $user->id;
-                $customer->saveQuietly();
+            if (! $customer || $customer->associated_user_id === $user->id) {
+                return;
             }
+
+            if ($customer->associated_user_id !== null) {
+                return;
+            }
+
+            $customer->associated_user_id = $user->id;
+            $customer->saveQuietly();
         });
     }
 

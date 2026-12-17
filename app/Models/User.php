@@ -31,6 +31,7 @@ class User extends Authenticatable
         'password',
         'roles',
         'slack_user_id',
+        'customer_id',
     ];
 
     /**
@@ -176,6 +177,17 @@ class User extends Authenticatable
     public function associatedCustomer()
     {
         return $this->hasOne(Customer::class, 'associated_user_id');
+    }
+
+    /**
+     * Cliente a cui questa persona appartiene (oc:9187, R1).
+     *
+     * Diverso da associatedCustomer(): quella relazione risponde solo per il referente
+     * principale, questa per ogni utente del cliente.
+     */
+    public function customer()
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     /**
