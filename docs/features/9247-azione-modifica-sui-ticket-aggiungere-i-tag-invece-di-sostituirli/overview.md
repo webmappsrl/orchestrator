@@ -1,5 +1,5 @@
 > Ticket: oc:9247
-> Stato: approvata dal dev il 2026-12-29, in attesa della revisione di Giuseppe Bonfanti
+> Stato: approvata dal dev il 2026-12-29, in attesa della revisione tecnica
 
 # Azione «Modifica» sui ticket: aggiungere i tag invece di sostituirli, con il selettore con ricerca del wm-package
 
@@ -16,9 +16,9 @@ Con la select attuale trovare un tag è scomodo, perché i tag sono centinaia e 
 ricerca. Inoltre l'action cancella dati: chi seleziona dei ticket e sceglie un tag toglie a
 quei ticket tutti gli altri.
 
-*Fonte:* scrum del 29/12/2026, Giuseppe Bonfanti: «Quello che devi fare è aggiornare il VM
-package di orchestrator e quando sei in azioni modifica qui deve partire la choice che abbiamo
-fatto per i filtri»; «toglie tutti gli altri tag e ne mette solo uno».
+*Fonte:* scrum del 29/12/2026. Il team ha chiesto di aggiornare `wm-package` in Orchestrator e di
+usare nell'action «Modifica» la stessa `Choice` dei filtri, perché oggi l'action toglie tutti gli
+altri tag e lascia solo quelli scelti.
 
 ## Punto di partenza
 
@@ -60,13 +60,26 @@ fatto per i filtri»; «toglie tutti gli altri tag e ne mette solo uno».
 - **L'elenco dei tag verrebbe tagliato dal modale.** La tendina di `Choice` è sovrapposta al
   contenuto (`absolute`), il form del modale di Nova ha `overflow-hidden` e «Tags» è l'ultimo
   campo. *Soluzione proposta:* una regola in `public/nova-custom.css` che, dentro i modali, mette
-  la tendina nel flusso, come il package fa già nei filtri. Si prova nel browser, anche con il tema
-  scuro, appena il package è aggiornato.
+  la tendina nel flusso, come il package fa già nei filtri. Provata con un prototipo il 29/12/2026:
+  senza la regola la tendina è tagliata e copre «Annulla», con la regola si vede tutta. Nel tema
+  scuro il testo è grigio chiaro su fondo bianco e si legge male: la regola corregge anche i
+  colori. Si riprova nel browser sul codice definitivo.
+- **La regola CSS può non arrivare subito agli utenti.** Nova serve `nova-custom.css` da un
+  indirizzo senza versione, e il browser può continuare a usare la copia in cache: è successo nella
+  prova. *Soluzione proposta:* cambiare il nome dell'asset in `NovaServiceProvider`, così cambia
+  anche l'indirizzo.
 - **`Choice` invia i valori come testo** (`"12,15"`), non come array. Si leggono con
   `Choice::valuesOf()`, e il test usa almeno due tag inviati in quella forma. Anche gli id dei tag
   nelle opzioni vanno passati come testo: con id interi la ricerca può andare in errore.
 - **Il package porta migration nuove**, che il deploy non esegue da solo perché vanno prima
   pubblicate. Non si pubblicano, salvo che una serva per [R7](#r7).
+- **Il package aggiunge processi a Horizon in produzione.** Sono `supervisor-print` e
+  `supervisor-ugc-track-matching`, fino a 2 processi ciascuno, per code che Orchestrator non usa.
+  *Da decidere:* accettarli, oppure toglierli in `AppServiceProvider::register()`, dove si ripristina
+  già la configurazione di `media-library`.
+- **Il package pianifica un comando giornaliero nuovo.** `wm:print-cleanup` lavora sul disco S3
+  `wmfe`: senza credenziali valide termina con un errore, ogni giorno. *Da verificare* prima del
+  rilascio: le credenziali di quel disco in produzione.
 - **Il package carica in Nova script e traduzioni nuovi.** Dopo l'aggiornamento si controllano
   nel browser le pagine principali e gli errori in console.
 - **`composer update` può toccare più del necessario.** Si aggiorna solo `wm/wm-package` con le
@@ -86,7 +99,7 @@ Previsti, tutti nel repo principale:
 
 - `app/Nova/Actions/EditStories.php`
 - `lang/it.json` e `lang/en.json`
-- `public/nova-custom.css`
+- `public/nova-custom.css` e `app/Providers/NovaServiceProvider.php`
 - `scripts/deploy_prod.sh`
 - `composer.lock` e il puntatore del submodule `wm-package`
 - `tests/Feature/`: un test nuovo per l'action
