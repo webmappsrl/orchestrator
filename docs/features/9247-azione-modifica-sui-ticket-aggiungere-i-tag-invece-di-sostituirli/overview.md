@@ -1,0 +1,87 @@
+> Ticket: oc:9247
+> Stato: approvata dal dev il 2026-12-29, in attesa della revisione di Giuseppe Bonfanti
+
+# Azione «Modifica» sui ticket: aggiungere i tag invece di sostituirli, con il selettore con ricerca del wm-package
+
+## Cosa cambia
+
+Nell'action «Modifica» su uno o più ticket, i tag si scelgono con il field `Choice` di
+`wm-package`: selezione multipla con campo di ricerca. I tag scelti si aggiungono a quelli già
+presenti sui ticket, senza toglierne nessuno. Per avere `Choice`, il submodule `wm-package` passa
+alla versione di `main`.
+
+## Perché
+
+Con la select attuale trovare un tag è scomodo, perché i tag sono centinaia e la ricerca non è
+adeguata. Inoltre l'action cancella dati: chi seleziona dei ticket e sceglie un tag toglie a
+quei ticket tutti gli altri.
+
+*Fonte:* scrum del 29/12/2026, Giuseppe Bonfanti: «Quello che devi fare è aggiornare il VM
+package di orchestrator e quando sei in azioni modifica qui deve partire la choice che abbiamo
+fatto per i filtri»; «toglie tutti gli altri tag e ne mette solo uno».
+
+## Punto di partenza
+
+- `app/Nova/Actions/EditStories.php`, `fields()`: i tag usano il `MultiSelect` nativo di Nova;
+  `handle()` li salva con `$model->tags()->sync()`, che toglie quelli non selezionati.
+- L'action è registrata in `app/Nova/Story.php` e in `app/Nova/ArchivedStoryShowedByCustomer.php`,
+  in entrambi i casi non per il ruolo Customer. Non ha test.
+- `wm-package` è al commit `82ee072a` dell'8 luglio 2026, che non contiene `Choice`. Il field c'è
+  in `origin/main` (`b80ee2f7`, 18 dicembre 2026), con JS e CSS già compilati.
+- `app/Models/User.php` estende `Wm\WmPackage\Models\User`. I ruoli di Orchestrator stanno nella
+  colonna `users.roles`; le tabelle di ruoli e permessi di spatie sono vuote nel DB locale.
+- `AppServiceProvider::register()` ripristina la configurazione di `media-library` che il package
+  sovrascrive.
+
+## Requisiti
+
+### Action «Modifica»
+
+- <a id="r1"></a>**R1** — I tag si scelgono con il field `Choice` di `wm-package`: se ne può selezionare più di uno e si cercano per nome.
+- <a id="r2"></a>**R2** — Alla conferma, ogni ticket selezionato ha tutti i tag scelti: quelli mancanti si aggiungono, quelli già presenti non si duplicano.
+- <a id="r3"></a>**R3** — I tag che un ticket aveva prima dell'action restano al loro posto.
+- <a id="r4"></a>**R4** — Se non si sceglie nessun tag, i tag dei ticket non cambiano e gli altri campi dell'action si salvano come prima.
+- <a id="r5"></a>**R5** — Il testo del campo di ricerca parla di tag e ha la traduzione in italiano e in inglese.
+
+### Aggiornamento di `wm-package`
+
+- <a id="r6"></a>**R6** — Il submodule `wm-package` punta al commit `b80ee2f7` di `main`, senza modifiche al codice del package.
+- <a id="r7"></a>**R7** — Il resto di Orchestrator funziona come prima dell'aggiornamento: login e accesso a Nova, gestione degli utenti da parte degli admin, allegati dei ticket.
+
+## Rischi
+
+- **Il deploy in produzione si fermerebbe con il sito in errore.** Il package a `b80ee2f7` registra
+  un provider (`TranslationsBuilder`) che l'autoload attuale non conosce. `scripts/deploy_prod.sh`
+  ha `set -e` e lancia `php artisan down` prima di `composer install`: il comando fallisce e lo
+  script si interrompe. *Soluzione proposta:* `(php artisan down) || true`, come fa già
+  `scripts/deploy_dev.sh`.
+- **L'elenco dei tag verrebbe tagliato dal modale.** La tendina di `Choice` è sovrapposta al
+  contenuto (`absolute`), il form del modale di Nova ha `overflow-hidden` e «Tags» è l'ultimo
+  campo. *Soluzione proposta:* una regola in `public/nova-custom.css` che, dentro i modali, mette
+  la tendina nel flusso, come il package fa già nei filtri. Si prova nel browser, anche con il tema
+  scuro, appena il package è aggiornato.
+- **`Choice` invia i valori come testo** (`"12,15"`), non come array. Si leggono con
+  `Choice::valuesOf()`, e il test usa almeno due tag inviati in quella forma.
+- **Il package carica in Nova script e traduzioni nuovi.** Dopo l'aggiornamento si controllano
+  nel browser le pagine principali e gli errori in console.
+- **`composer update` può toccare più del necessario.** Si aggiorna solo `wm/wm-package` con le
+  dipendenze nuove che richiede, e si controlla il diff di `composer.lock`.
+
+## Out of scope
+
+- Togliere tag da più ticket insieme. Allo scrum del 29/12/2026: «non c'è nessuna azione che
+  toglie i tag al momento e va bene così».
+- Ruoli e permessi: il ticket riguarda solo la selezione dei tag. Le novità del package su questo
+  tema (oc:9158, oc:9209) sono in `develop` e non in `main`, quindi non entrano.
+- Gli altri campi dell'action e le altre select di Orchestrator.
+
+## Moduli toccati
+
+Previsti, tutti nel repo principale:
+
+- `app/Nova/Actions/EditStories.php`
+- `lang/it.json` e `lang/en.json`
+- `public/nova-custom.css`
+- `scripts/deploy_prod.sh`
+- `composer.lock` e il puntatore del submodule `wm-package`
+- `tests/Feature/`: un test nuovo per l'action
