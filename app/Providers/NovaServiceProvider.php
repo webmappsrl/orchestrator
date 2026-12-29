@@ -51,7 +51,9 @@ class NovaServiceProvider extends NovaApplicationServiceProvider
         parent::boot();
         Nova::withBreadcrumbs(true);
 
-        Nova::style('nova-custom', public_path('/nova-custom.css'));
+        // Il nome fa parte dell'indirizzo: cambiandolo, il browser non usa la copia in cache (oc:9247).
+        $novaCustomCss = public_path('/nova-custom.css');
+        Nova::style('nova-custom-' . filemtime($novaCustomCss), $novaCustomCss);
 
         Nova::script('renewals-italian-format', public_path('js/renewals-format.js'));
 

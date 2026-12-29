@@ -25,9 +25,21 @@
 - `afterCreate` è un secondo livello idempotente sopra l'observer `created()`, che già garantiva il
   tagging da Nova.
 
+### Action «Modifica» su più ticket (oc:9247)
+- `EditStories` **aggiunge** i tag scelti con `syncWithoutDetaching()` e non toglie quelli presenti.
+  Non esiste un'action che toglie tag da più ticket.
+- Il selettore è il field `Choice` di `wm-package`: invia i valori come testo (`"12,15"`), da leggere
+  con `Choice::valuesOf()`, e vuole le opzioni con `value` stringa, altrimenti la ricerca può andare
+  in errore.
+- **`Choice` nel modale di un'action ha bisogno della regola in `public/nova-custom.css`**: la sua
+  tendina è sovrapposta al contenuto e il form del modale la taglierebbe.
+
 ## Come ci siamo arrivati
 
 `afterCreate`/`afterUpdate` erano stati rimossi da Nova in oc:7972, lasciando completamente
 scoperta la via Nova UI per gli update; la via API era già coperta da
 `StoryController::attachAutoTags()`, e quella parte della scelta di oc:7972 resta valida e non è
 stata toccata.
+
+Fino a oc:9247 l'action «Modifica» usava `sync()`: scegliere un tag toglieva dai ticket selezionati
+tutti gli altri.

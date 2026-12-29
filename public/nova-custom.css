@@ -92,3 +92,14 @@
 .toastui-editor-defaultUI .toastui-editor-md-tab-container .tab-item:last-child {
     margin-left: -1px;
 }
+
+/* oc:9247: nel modale di un'action la tendina di Choice (wm-package) è sovrapposta al contenuto e
+   il form del modale la taglia. Messa nel flusso, il modale cresce e l'elenco si vede tutto. */
+.modal .choice-picker-dropdown {
+    position: static;
+}
+
+/* Con il tema scuro la tendina resta bianca ma eredita il testo chiaro. */
+.dark .modal .choice-picker-dropdown {
+    color: rgb(51, 65, 85);
+}

@@ -1,5 +1,5 @@
 > Ticket: oc:9247
-> Stato: approvata dal dev il 2026-12-29, in attesa della revisione tecnica
+> Stato: approvata il 2026-12-29
 
 # Azione «Modifica» sui ticket: aggiungere i tag invece di sostituirli, con il selettore con ricerca del wm-package
 
@@ -7,8 +7,9 @@
 
 Nell'action «Modifica» su uno o più ticket, i tag si scelgono con il field `Choice` di
 `wm-package`: selezione multipla con campo di ricerca. I tag scelti si aggiungono a quelli già
-presenti sui ticket, senza toglierne nessuno. Per avere `Choice`, il submodule `wm-package` passa
-alla versione di `main`.
+presenti sui ticket, senza toglierne nessuno. `Choice` richiede una versione di `wm-package` più
+recente di quella registrata in Orchestrator: l'aggiornamento non fa parte di questo lavoro e deve
+arrivare prima del merge.
 
 ## Perché
 
@@ -35,28 +36,16 @@ altri tag e lascia solo quelli scelti.
 
 ## Requisiti
 
-### Action «Modifica»
-
 - <a id="r1"></a>**R1** — I tag si scelgono con il field `Choice` di `wm-package`: se ne può selezionare più di uno e si cercano per nome. Nel modale dell'action l'elenco dei tag è visibile e si scorre per intero.
 - <a id="r2"></a>**R2** — Alla conferma, ogni ticket selezionato ha tutti i tag scelti: quelli mancanti si aggiungono, quelli già presenti non si duplicano.
 - <a id="r3"></a>**R3** — I tag che un ticket aveva prima dell'action restano al loro posto.
 - <a id="r4"></a>**R4** — Se non si sceglie nessun tag, i tag dei ticket non cambiano e gli altri campi dell'action si salvano come prima.
 - <a id="r5"></a>**R5** — Il testo del campo di ricerca parla di tag e ha la traduzione in italiano e in inglese.
 
-### Aggiornamento di `wm-package`
-
-- <a id="r6"></a>**R6** — Il submodule `wm-package` punta al commit `b80ee2f7` di `main`, senza modifiche al codice del package.
-- <a id="r7"></a>**R7** — Dopo l'aggiornamento continuano a funzionare: login e accesso a Nova; creazione e modifica di un utente da parte di un admin; caricamento e apertura degli allegati di un ticket.
-- <a id="r8"></a>**R8** — Il deploy in produzione arriva in fondo anche se `php artisan down` fallisce perché le dipendenze non sono ancora aggiornate.
-
 ## Rischi
 
-- **Il deploy in produzione si fermerebbe con il sito in errore.** Il package a `b80ee2f7` registra
-  un provider (`TranslationsBuilder`) che l'autoload attuale non conosce. `scripts/deploy_prod.sh`
-  ha `set -e` e lancia `php artisan down` prima di `composer install`: il comando fallisce e lo
-  script si interrompe. *Soluzione proposta:* `(php artisan down) || true`, come fa già
-  `scripts/deploy_dev.sh`. Lo script arriva in fondo, ma al rilascio resta una breve interruzione:
-  il sito dà errore dall'aggiornamento del submodule alla fine di `composer install`.
+- **Senza `wm-package` aggiornato le pagine dei ticket vanno in errore**, perché la classe `Choice`
+  non esiste. La PR si mergia solo dopo l'aggiornamento del package in `develop` di Orchestrator.
 - **L'elenco dei tag verrebbe tagliato dal modale.** La tendina di `Choice` è sovrapposta al
   contenuto (`absolute`), il form del modale di Nova ha `overflow-hidden` e «Tags» è l'ultimo
   campo. *Soluzione proposta:* una regola in `public/nova-custom.css` che, dentro i modali, mette
@@ -71,26 +60,19 @@ altri tag e lascia solo quelli scelti.
 - **`Choice` invia i valori come testo** (`"12,15"`), non come array. Si leggono con
   `Choice::valuesOf()`, e il test usa almeno due tag inviati in quella forma. Anche gli id dei tag
   nelle opzioni vanno passati come testo: con id interi la ricerca può andare in errore.
-- **Il package porta migration nuove**, che il deploy non esegue da solo perché vanno prima
-  pubblicate. Non si pubblicano, salvo che una serva per [R7](#r7).
-- **Il package aggiunge processi a Horizon in produzione.** Sono `supervisor-print` e
-  `supervisor-ugc-track-matching`, fino a 2 processi ciascuno, per code che Orchestrator non usa.
-  *Da decidere:* accettarli, oppure toglierli in `AppServiceProvider::register()`, dove si ripristina
-  già la configurazione di `media-library`.
-- **Il package pianifica un comando giornaliero nuovo.** `wm:print-cleanup` lavora sul disco S3
-  `wmfe`: senza credenziali valide termina con un errore, ogni giorno. *Da verificare* prima del
-  rilascio: le credenziali di quel disco in produzione.
-- **Il package carica in Nova script e traduzioni nuovi.** Dopo l'aggiornamento si controllano
-  nel browser le pagine principali e gli errori in console.
-- **`composer update` può toccare più del necessario.** Si aggiorna solo `wm/wm-package` con le
-  dipendenze nuove che richiede, e si controlla il diff di `composer.lock`.
 
 ## Out of scope
 
+- **Aggiornare `wm-package` in Orchestrator** (puntatore del submodule e `composer.lock`): lo fa
+  un'altra persona. Da sapere per chi lo fa:
+  - `scripts/deploy_prod.sh` lancia `php artisan down` prima di `composer install`: con il package
+    nuovo il comando fallisce, lo script si interrompe e il sito resta in errore;
+  - da `develop` la `UserPolicy` del package prende il posto di quella di Orchestrator, e gli admin
+    possono modificare solo la propria scheda utente;
+  - arrivano due supervisor Horizon (`supervisor-print`, `supervisor-ugc-track-matching`) e il
+    comando giornaliero `wm:print-cleanup`, che ha bisogno di credenziali valide per il disco `wmfe`.
 - Togliere tag da più ticket insieme. Allo scrum del 29/12/2026: «non c'è nessuna azione che
   toglie i tag al momento e va bene così».
-- Ruoli e permessi: il ticket riguarda solo la selezione dei tag. Le novità del package su questo
-  tema (oc:9158, oc:9209) sono in `develop` e non in `main`, quindi non entrano.
 - Gli altri campi dell'action e le altre select di Orchestrator.
 
 ## Moduli toccati
@@ -100,6 +82,4 @@ Previsti, tutti nel repo principale:
 - `app/Nova/Actions/EditStories.php`
 - `lang/it.json` e `lang/en.json`
 - `public/nova-custom.css` e `app/Providers/NovaServiceProvider.php`
-- `scripts/deploy_prod.sh`
-- `composer.lock` e il puntatore del submodule `wm-package`
 - `tests/Feature/`: un test nuovo per l'action
