@@ -12,8 +12,8 @@ alla versione di `main`.
 
 ## Perché
 
-Con la select attuale trovare un tag è scomodo, perché i tag sono centinaia e la ricerca non è
-adeguata. Inoltre l'action cancella dati: chi seleziona dei ticket e sceglie un tag toglie a
+Con la select attuale trovare un tag è scomodo, perché i tag sono centinaia e manca un campo di
+ricerca. Inoltre l'action cancella dati: chi seleziona dei ticket e sceglie un tag toglie a
 quei ticket tutti gli altri.
 
 *Fonte:* scrum del 29/12/2026, Giuseppe Bonfanti: «Quello che devi fare è aggiornare il VM
@@ -37,7 +37,7 @@ fatto per i filtri»; «toglie tutti gli altri tag e ne mette solo uno».
 
 ### Action «Modifica»
 
-- <a id="r1"></a>**R1** — I tag si scelgono con il field `Choice` di `wm-package`: se ne può selezionare più di uno e si cercano per nome.
+- <a id="r1"></a>**R1** — I tag si scelgono con il field `Choice` di `wm-package`: se ne può selezionare più di uno e si cercano per nome. Nel modale dell'action l'elenco dei tag è visibile e si scorre per intero.
 - <a id="r2"></a>**R2** — Alla conferma, ogni ticket selezionato ha tutti i tag scelti: quelli mancanti si aggiungono, quelli già presenti non si duplicano.
 - <a id="r3"></a>**R3** — I tag che un ticket aveva prima dell'action restano al loro posto.
 - <a id="r4"></a>**R4** — Se non si sceglie nessun tag, i tag dei ticket non cambiano e gli altri campi dell'action si salvano come prima.
@@ -46,7 +46,8 @@ fatto per i filtri»; «toglie tutti gli altri tag e ne mette solo uno».
 ### Aggiornamento di `wm-package`
 
 - <a id="r6"></a>**R6** — Il submodule `wm-package` punta al commit `b80ee2f7` di `main`, senza modifiche al codice del package.
-- <a id="r7"></a>**R7** — Il resto di Orchestrator funziona come prima dell'aggiornamento: login e accesso a Nova, gestione degli utenti da parte degli admin, allegati dei ticket.
+- <a id="r7"></a>**R7** — Dopo l'aggiornamento continuano a funzionare: login e accesso a Nova; creazione e modifica di un utente da parte di un admin; caricamento e apertura degli allegati di un ticket.
+- <a id="r8"></a>**R8** — Il deploy in produzione arriva in fondo anche se `php artisan down` fallisce perché le dipendenze non sono ancora aggiornate.
 
 ## Rischi
 
@@ -54,14 +55,18 @@ fatto per i filtri»; «toglie tutti gli altri tag e ne mette solo uno».
   un provider (`TranslationsBuilder`) che l'autoload attuale non conosce. `scripts/deploy_prod.sh`
   ha `set -e` e lancia `php artisan down` prima di `composer install`: il comando fallisce e lo
   script si interrompe. *Soluzione proposta:* `(php artisan down) || true`, come fa già
-  `scripts/deploy_dev.sh`.
+  `scripts/deploy_dev.sh`. Lo script arriva in fondo, ma al rilascio resta una breve interruzione:
+  il sito dà errore dall'aggiornamento del submodule alla fine di `composer install`.
 - **L'elenco dei tag verrebbe tagliato dal modale.** La tendina di `Choice` è sovrapposta al
   contenuto (`absolute`), il form del modale di Nova ha `overflow-hidden` e «Tags» è l'ultimo
   campo. *Soluzione proposta:* una regola in `public/nova-custom.css` che, dentro i modali, mette
   la tendina nel flusso, come il package fa già nei filtri. Si prova nel browser, anche con il tema
   scuro, appena il package è aggiornato.
 - **`Choice` invia i valori come testo** (`"12,15"`), non come array. Si leggono con
-  `Choice::valuesOf()`, e il test usa almeno due tag inviati in quella forma.
+  `Choice::valuesOf()`, e il test usa almeno due tag inviati in quella forma. Anche gli id dei tag
+  nelle opzioni vanno passati come testo: con id interi la ricerca può andare in errore.
+- **Il package porta migration nuove**, che il deploy non esegue da solo perché vanno prima
+  pubblicate. Non si pubblicano, salvo che una serva per [R7](#r7).
 - **Il package carica in Nova script e traduzioni nuovi.** Dopo l'aggiornamento si controllano
   nel browser le pagine principali e gli errori in console.
 - **`composer update` può toccare più del necessario.** Si aggiorna solo `wm/wm-package` con le
