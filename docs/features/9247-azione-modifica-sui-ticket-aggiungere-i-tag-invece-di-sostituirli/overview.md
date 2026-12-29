@@ -1,5 +1,5 @@
 > Ticket: oc:9247
-> Stato: approvata il 2026-12-29
+> Stato: chiusa il 2026-12-29 · approvata il 2026-12-29
 
 # Azione «Modifica» sui ticket: aggiungere i tag invece di sostituirli, con il selettore con ricerca del wm-package
 
@@ -18,8 +18,8 @@ ricerca. Inoltre l'action cancella dati: chi seleziona dei ticket e sceglie un t
 quei ticket tutti gli altri.
 
 *Fonte:* scrum del 29/12/2026. Il team ha chiesto di aggiornare `wm-package` in Orchestrator e di
-usare nell'action «Modifica» la stessa `Choice` dei filtri, perché oggi l'action toglie tutti gli
-altri tag e lascia solo quelli scelti.
+usare nell'action «Modifica» la stessa `Choice` dei filtri, perché l'action toglieva tutti gli
+altri tag e lasciava solo quelli scelti.
 
 ## Punto di partenza
 
@@ -37,29 +37,23 @@ altri tag e lascia solo quelli scelti.
 ## Requisiti
 
 - <a id="r1"></a>**R1** — I tag si scelgono con il field `Choice` di `wm-package`: se ne può selezionare più di uno e si cercano per nome. Nel modale dell'action l'elenco dei tag è visibile e si scorre per intero.
+  - Verifica: [EditStoriesActionTest.php](../../../tests/Feature/EditStoriesActionTest.php) › `test_tags_field_is_a_multiple_choice_with_string_values`; elenco nel modale a mano — agente, 2026-12-29: in locale su 3 ticket di prova, tema chiaro e scuro; dev, 2026-12-29: action provata in locale
 - <a id="r2"></a>**R2** — Alla conferma, ogni ticket selezionato ha tutti i tag scelti: quelli mancanti si aggiungono, quelli già presenti non si duplicano.
+  - Verifica: [EditStoriesActionTest.php](../../../tests/Feature/EditStoriesActionTest.php) › `test_selected_tags_are_added_and_existing_ones_are_kept`
 - <a id="r3"></a>**R3** — I tag che un ticket aveva prima dell'action restano al loro posto.
+  - Verifica: [EditStoriesActionTest.php](../../../tests/Feature/EditStoriesActionTest.php) › `test_selected_tags_are_added_and_existing_ones_are_kept`
 - <a id="r4"></a>**R4** — Se non si sceglie nessun tag, i tag dei ticket non cambiano e gli altri campi dell'action si salvano come prima.
+  - Verifica: [EditStoriesActionTest.php](../../../tests/Feature/EditStoriesActionTest.php) › `test_without_tags_only_the_other_fields_change`
 - <a id="r5"></a>**R5** — Il testo del campo di ricerca parla di tag e ha la traduzione in italiano e in inglese.
+  - Verifica: [EditStoriesActionTest.php](../../../tests/Feature/EditStoriesActionTest.php) › `test_search_placeholder_is_translated`
 
 ## Rischi
 
 - **Senza `wm-package` aggiornato le pagine dei ticket vanno in errore**, perché la classe `Choice`
   non esiste. La PR si mergia solo dopo l'aggiornamento del package in `develop` di Orchestrator.
-- **L'elenco dei tag verrebbe tagliato dal modale.** La tendina di `Choice` è sovrapposta al
-  contenuto (`absolute`), il form del modale di Nova ha `overflow-hidden` e «Tags» è l'ultimo
-  campo. *Soluzione proposta:* una regola in `public/nova-custom.css` che, dentro i modali, mette
-  la tendina nel flusso, come il package fa già nei filtri. Provata con un prototipo il 29/12/2026:
-  senza la regola la tendina è tagliata e copre «Annulla», con la regola si vede tutta. Nel tema
-  scuro il testo è grigio chiaro su fondo bianco e si legge male: la regola corregge anche i
-  colori. Si riprova nel browser sul codice definitivo.
-- **La regola CSS può non arrivare subito agli utenti.** Nova serve `nova-custom.css` da un
-  indirizzo senza versione, e il browser può continuare a usare la copia in cache: è successo nella
-  prova. *Soluzione proposta:* cambiare il nome dell'asset in `NovaServiceProvider`, così cambia
-  anche l'indirizzo.
-- **`Choice` invia i valori come testo** (`"12,15"`), non come array. Si leggono con
-  `Choice::valuesOf()`, e il test usa almeno due tag inviati in quella forma. Anche gli id dei tag
-  nelle opzioni vanno passati come testo: con id interi la ricerca può andare in errore.
+
+Gli altri rischi (elenco tagliato dal modale, CSS in cache, valori inviati come testo) sono risolti: vedi
+[la pagina sui tag](../../knowledge/tag-e-tagging-automatico.md) e [notes.md](notes.md).
 
 ## Out of scope
 
@@ -77,9 +71,11 @@ altri tag e lascia solo quelli scelti.
 
 ## Moduli toccati
 
-Previsti, tutti nel repo principale:
+Tutti nel repo principale:
 
 - `app/Nova/Actions/EditStories.php`
+- `app/Providers/NovaServiceProvider.php`
 - `lang/it.json` e `lang/en.json`
-- `public/nova-custom.css` e `app/Providers/NovaServiceProvider.php`
-- `tests/Feature/`: un test nuovo per l'action
+- `public/nova-custom.css`
+- `tests/Feature/EditStoriesActionTest.php`
+- `docs/knowledge/tag-e-tagging-automatico.md`

@@ -1,5 +1,5 @@
 > Ticket: oc:9247
-> Stato: approvato il 2026-12-29
+> Stato: seguito, con 1 divergenza annotata in notes.md
 
 # Azione «Modifica» sui ticket: aggiungere i tag invece di sostituirli — piano di implementazione
 
@@ -45,7 +45,7 @@ Realizza [R1](overview.md#r1), [R2](overview.md#r2), [R3](overview.md#r3), [R4](
 - Crea: `tests/Feature/EditStoriesActionTest.php`
 - Modifica: `app/Nova/Actions/EditStories.php`, `lang/it.json`, `lang/en.json`
 
-- [ ] **1. Scrivere il test.** Passa dall'endpoint di Nova, perché è lì che il valore arriva come
+- [x] **1. Scrivere il test.** Passa dall'endpoint di Nova, perché è lì che il valore arriva come
   testo. L'`uriKey` si legge dall'action: dipende dal nome tradotto. Alla creazione una Story può
   ricevere tag automatici, quindi si confronta con i tag che aveva prima.
 
@@ -174,10 +174,10 @@ Realizza [R1](overview.md#r1), [R2](overview.md#r2), [R3](overview.md#r3), [R4](
   }
   ```
 
-- [ ] **2. Eseguirlo e vederlo fallire:**
+- [x] **2. Eseguirlo e vederlo fallire:**
   `docker exec php81_orchestrator php artisan test --filter=EditStoriesActionTest`
 
-- [ ] **3. Modificare `EditStories.php`.** In `handle()`, prima del `foreach`:
+- [x] **3. Modificare `EditStories.php`.** In `handle()`, prima del `foreach`:
 
   ```php
   // Choice invia i valori come testo separato da virgole, non come array (oc:9247).
@@ -210,12 +210,12 @@ Realizza [R1](overview.md#r1), [R2](overview.md#r2), [R3](overview.md#r3), [R4](
   Aggiungere `use Wm\WmPackage\Nova\Fields\Choice\Choice;` e togliere l'import di `MultiSelect`,
   che non serve più. Gli altri import inutilizzati restano: non sono di questo ticket.
 
-- [ ] **4. Traduzioni.** Chiave `Search tags...`: «Cerca un tag...» in `lang/it.json`,
+- [x] **4. Traduzioni.** Chiave `Search tags...`: «Cerca un tag...» in `lang/it.json`,
   «Search tags...» in `lang/en.json`. Verificare che i due JSON siano validi.
 
-- [ ] **5. Rieseguire il test:** 4 su 4 passano.
+- [x] **5. Rieseguire il test:** 4 su 4 passano.
 
-- [ ] **Commit:** `feat(oc:9247): l'action «Modifica» aggiunge i tag senza togliere quelli presenti`
+- [x] **Commit:** `feat(oc:9247): l'action «Modifica» aggiunge i tag senza togliere quelli presenti`
 
 ---
 
@@ -225,7 +225,7 @@ Completa [R1](overview.md#r1).
 
 **File:** `public/nova-custom.css`, `app/Providers/NovaServiceProvider.php`
 
-- [ ] **1. Aggiungere in fondo a `public/nova-custom.css`:**
+- [x] **1. Aggiungere in fondo a `public/nova-custom.css`:**
 
   ```css
   /* oc:9247: nel modale di un'action la tendina di Choice (wm-package) è sovrapposta al contenuto e
@@ -240,7 +240,7 @@ Completa [R1](overview.md#r1).
   }
   ```
 
-- [ ] **2. Far arrivare subito il CSS nuovo.** Nova serve il file da un indirizzo fatto con il nome
+- [x] **2. Far arrivare subito il CSS nuovo.** Nova serve il file da un indirizzo fatto con il nome
   dell'asset. In `NovaServiceProvider::boot()` il nome cambia a ogni modifica del file:
 
   ```php
@@ -249,7 +249,7 @@ Completa [R1](overview.md#r1).
   Nova::style('nova-custom-' . filemtime($novaCustomCss), $novaCustomCss);
   ```
 
-- [ ] **3. Provare nel browser**, da developer, su ticket di prova creati in locale:
+- [x] **3. Provare nel browser**, da developer, su ticket di prova creati in locale:
   - selezionare più ticket, aprire «Modifica» e cercare un tag per nome;
   - l'elenco si vede per intero, si scorre e non copre «Annulla» e «Conferma»;
   - scegliere due tag, toglierne uno, confermare, controllare i tag dei ticket;
@@ -257,12 +257,13 @@ Completa [R1](overview.md#r1).
   - premere Esc con l'elenco aperto: se si chiude anche il modale, annotarlo in `notes.md` come
     comportamento del package.
 
-- [ ] **Commit:** `fix(oc:9247): tendina dei tag visibile nel modale dell'action`
+- [x] **Commit:** `fix(oc:9247): tendina dei tag visibile nel modale dell'action`
+  ⚠️ Unito al commit del Task 1: vedi [notes.md](notes.md#task-2--tendina)
 
 ---
 
 ### Task 3: documentazione
 
-- [ ] `docs/knowledge/tag-e-tagging-automatico.md`: l'action «Modifica» aggiunge i tag e non li
+- [x] `docs/knowledge/tag-e-tagging-automatico.md`: l'action «Modifica» aggiunge i tag e non li
   toglie; `Choice` nei modali ha bisogno della regola in `public/nova-custom.css`, con il motivo.
-- [ ] `notes.md`: esito delle prove, eventuali divergenze.
+- [x] `notes.md`: esito delle prove, eventuali divergenze.
