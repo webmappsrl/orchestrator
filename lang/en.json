@@ -811,5 +811,6 @@
   "The selected tickets will be closed and moved to the archive. To reopen one, you will need to contact the team.": "The selected tickets will be closed and moved to the archive. To reopen one, you will need to contact the team.",
   "{1} :count ticket closed.|[0,*] :count tickets closed.": "{1} :count ticket closed.|[0,*] :count tickets closed.",
   "The story :id has been closed by :name": "The story :id has been closed by :name",
-  "View story": "View story"
+  "View story": "View story",
+  "Search tags...": "Search tags..."
 }

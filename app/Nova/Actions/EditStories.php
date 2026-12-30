@@ -15,9 +15,9 @@ use Laravel\Nova\Http\Requests\NovaRequest;
 use App\Nova\Tag as novaTag;
 use App\Enums\StoryType;
 use App\Nova\Tag;
-use Laravel\Nova\Fields\MultiSelect;
 use Laravel\Nova\Fields\Text;
 use Laravel\Nova\Fields\Textarea;
+use Wm\WmPackage\Nova\Fields\Choice\Choice;
 
 class EditStories extends Action
 {
@@ -39,6 +39,9 @@ class EditStories extends Action
      */
     public function handle(ActionFields $fields, Collection $models)
     {
+        // Choice invia i valori come testo separato da virgole, non come array (oc:9247).
+        $tagIds = Choice::valuesOf($fields['tags'] ?? null);
+
         foreach ($models as $model) {
             if (isset($fields['type'])) {
                 $model->type = $fields['type'];
@@ -56,8 +59,8 @@ class EditStories extends Action
                 $model->tester_id = $fields['tester'];
             }
 
-            if (isset($fields['tags']) && !empty($fields['tags'])) {
-                $model->tags()->sync($fields['tags']);
+            if ($tagIds !== []) {
+                $model->tags()->syncWithoutDetaching($tagIds);
             }
 
             if (isset($fields['deadlines']) && !empty($fields['deadlines'])) {
@@ -91,9 +94,15 @@ class EditStories extends Action
             Select::make('Assigned To')->options(User::whereJsonDoesntContain('roles', UserRole::Customer)->get()->pluck('name', 'id'))->nullable(),
             Select::make('Tester')->options(User::whereJsonDoesntContain('roles', UserRole::Customer)->get()->pluck('name', 'id'))->nullable(),
             Select::make('Creator')->options(User::whereJsonContains('roles', UserRole::Customer)->get()->pluck('name', 'id'))->nullable(),
-            MultiSelect::make('Tags', 'tags')
-                ->options(\App\Models\Tag::all()->pluck('name', 'id'))
-                ->placeholder('Seleziona i tag...')
+            Choice::make('Tags', 'tags')
+                ->options(
+                    \App\Models\Tag::query()->orderBy('name')->get(['id', 'name'])
+                        // La ricerca del componente lavora su stringhe: un id intero la manda in errore.
+                        ->map(fn ($tag) => ['value' => (string) $tag->id, 'label' => $tag->name])
+                        ->all()
+                )
+                ->multiple()
+                ->searchPlaceholder(__('Search tags...'))
                 ->nullable(),
         ];
     }
