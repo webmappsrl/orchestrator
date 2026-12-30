@@ -48,7 +48,7 @@ altri tag e lasciava solo quelli scelti.
 - <a id="r6"></a>**R6** — Il submodule `wm-package` punta al commit `b80ee2f7` di `main`, senza modifiche al codice del package.
   - Verifica: a mano — agente, 2026-12-30: `git ls-tree HEAD wm-package` riporta `b80ee2f7`
 - <a id="r7"></a>**R7** — Il resto di Orchestrator funziona come prima dell'aggiornamento: login e accesso a Nova, gestione degli utenti da parte degli admin, allegati dei ticket.
-  - Verifica: a mano — agente, 2026-12-30: suite completa in locale con `b80ee2f7`, 912 test su 912; da admin rispondono l'elenco dei ticket e quello degli utenti. Dev, 2026-12-30: accesso a Nova e action provati in locale. Da provare prima del rilascio: modifica di un utente da admin e allegati dei ticket
+  - Verifica: a mano — agente, 2026-12-30: suite completa in locale con `b80ee2f7`, 912 test su 912; da admin rispondono l'elenco dei ticket e quello degli utenti. Dev, 2026-12-30: provati in locale accesso a Nova, action, modifica di un utente e allegati dei ticket
 
 ## Rischi
 
