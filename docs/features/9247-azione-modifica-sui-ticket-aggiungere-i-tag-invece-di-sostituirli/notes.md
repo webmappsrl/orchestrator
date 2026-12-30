@@ -28,7 +28,26 @@ precedenti alla scrittura del codice.
 - **Decide:** dev
 - **Perché:** riguarda gli effetti dell'aggiornamento di `wm-package`, uscito dal ticket.
 
+### 2026-12-30 — L'aggiornamento di `wm-package` rientra nel ticket
+- **Requisito:** [R6](overview.md#r6)
+- **Effetto:** ripristinato
+- **Decide:** dev
+- **Perché:** dalla review del codice: senza `Choice` la PR non è mergiabile, e l'aggiornamento non era assegnato a nessuno.
+- **Testo nuovo:**
+  > Il submodule `wm-package` punta al commit `b80ee2f7` di `main`, senza modifiche al codice del package.
+
+### 2026-12-30 — Tornano le verifiche sull'aggiornamento
+- **Requisito:** [R7](overview.md#r7)
+- **Effetto:** ripristinato
+- **Decide:** dev
+- **Perché:** segue il rientro di [R6](overview.md#r6).
+- **Testo nuovo:**
+  > Il resto di Orchestrator funziona come prima dell'aggiornamento: login e accesso a Nova, gestione degli utenti da parte degli admin, allegati dei ticket.
+
 ## Divergenze dal piano, task per task
+
+### Aggiornamento di `wm-package`
+Il piano lo lasciava a un'altra persona: è stato fatto in questa PR dopo la review del 2026-12-30.
 
 ### Task 2 — Tendina
 Un commit solo insieme al Task 1, invece di due: codice scritto e provato nella stessa sessione.
@@ -45,6 +64,11 @@ Un commit solo insieme al Task 1, invece di due: codice scritto e provato nella 
   le dipendenze installate con `composer update wm/wm-package`; puntatore e `composer.lock` restano
   fuori dai commit. **Scartato:** aggiornare qui il package a `main` (`b80ee2f7`), come previsto
   dalla versione dell'overview nei primi tre commit della PR.
+  **⚠️ Superata il 2026-12-30**, vedi la voce seguente.
+- **2026-12-30 — `wm-package` si aggiorna in questa PR, a `main` (`b80ee2f7`).** **Scartato:**
+  `develop` (`326e4de7`), perché registra una propria `UserPolicy` al posto di quella di Orchestrator.
+  In `composer.lock` le versioni dei componenti locali restano quelle di prima: Composer ci scrive
+  il nome del branch corrente, e non serve.
 - **2026-12-29 — Tag associati al ticket:** `orchestrator`.
 - **2026-12-29 — Il nome dell'asset CSS segue la data di modifica del file** in
   `NovaServiceProvider`, così la cache del browser si aggiorna a ogni modifica. **Scartato:** un nome

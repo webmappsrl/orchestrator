@@ -1,5 +1,5 @@
 > Ticket: oc:9247
-> Stato: seguito, con 1 divergenza annotata in notes.md
+> Stato: seguito, con 2 divergenze annotate in notes.md
 
 # Azione «Modifica» sui ticket: aggiungere i tag invece di sostituirli — piano di implementazione
 
@@ -27,6 +27,7 @@ su `develop`; l'aggiornamento in Orchestrator lo fa un'altra persona.
   `DB_DATABASE=orchestrator`.
 - `git add` solo di file nominati.
 - La PR si mergia dopo l'aggiornamento di `wm-package` in `develop` di Orchestrator.
+  ⚠️ L'aggiornamento è stato fatto in questa PR: vedi [notes.md](notes.md#aggiornamento-di-wm-package)
 
 ## Punti da guardare in review
 

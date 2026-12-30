@@ -3,7 +3,9 @@ set -e
 
 echo "Production deployment started ..."
 
-php artisan down
+# Se il submodule wm-package porta un provider nuovo, artisan fallisce finché composer install non
+# rigenera l'autoload: il deploy deve proseguire lo stesso (oc:9247).
+(php artisan down) || true
 
 composer install
 composer dump-autoload
